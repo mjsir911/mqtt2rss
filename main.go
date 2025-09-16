@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"net/url"
+	"strings"
 
 	"github.com/spf13/pflag"
 
@@ -53,7 +54,7 @@ func getEnvOrDefault(envKey, defaultVal string) string {
 }
 
 func main() {
-	var topics []string
+	var topicStr string
 	var addr string
 	var canonicalUrl string
 	var mqttUrl string
@@ -62,16 +63,15 @@ func main() {
 	defaultAddr := getEnvOrDefault("ADDR", ":80")
 	defaultCanonicalUrl := getEnvOrDefault("CANONICAL_URL", "")
 	defaultMqttUrl := getEnvOrDefault("MQTT_SERVER", "mqtt://test.mosquitto.org:1883")
+	defaultTopics := getEnvOrDefault("TOPICS", "test/topic3")
 
-	pflag.StringSliceVarP(&topics, "topic", "t", nil, "MQTT topic to subscribe to (can specify multiple times)")
+	pflag.StringVarP(&topicStr, "topic", "t", defaultTopics, "MQTT topic(s) to subscribe to (colon-delimited)")
 	pflag.StringVarP(&addr, "addr", "a", defaultAddr, "HTTP server address (ip/hostname + port)")
 	pflag.StringVar(&canonicalUrl, "url", defaultCanonicalUrl, "Canonical URL")
 	pflag.StringVarP(&mqttUrl, "mqtt-server", "m", defaultMqttUrl, "mqtt url")
 	pflag.Parse()
 
-	if len(topics) == 0 {
-		topics = []string{"test/topic"}
-	}
+	topics := strings.Split(topicStr, ":")
 
 	if canonicalUrl == "" {
 		canonicalUrl, _ = addressToURL(addr)
