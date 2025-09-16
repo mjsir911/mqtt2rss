@@ -59,7 +59,7 @@ func main() {
 
 	defaultAddr := getEnvOrDefault("ADDR", ":80")
 	defaultCanonicalUrl := getEnvOrDefault("CANONICAL_URL", "")
-	defaultMqttUrl := getEnvOrDefault("MQTT_ADDRESS", "mqtt://test.mosquitto.org:1883")
+	defaultMqttUrl := getEnvOrDefault("MQTT_SERVER", "mqtt://test.mosquitto.org:1883")
 
 	pflag.StringSliceVarP(&topics, "topic", "t", nil, "MQTT topic to subscribe to (can specify multiple times)")
 	pflag.StringVarP(&addr, "addr", "a", defaultAddr, "HTTP server address (ip/hostname + port)")
