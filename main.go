@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"slices"
+	"net/url"
 
 	"github.com/spf13/pflag"
 
@@ -137,11 +138,25 @@ func main() {
 
 // rss stuff
 
+func isValidUrl(str string) bool {
+    u, err := url.Parse(str)
+    if err != nil || u.Scheme == "" || u.Host == "" {
+        return false
+    }
+    return true
+}
+
 func messageToFeedItem(msg db.Message) *feeds.Item {
+	var link feeds.Link
+	if isValidUrl(msg.Payload) {
+		link = feeds.Link{Href: msg.Payload}
+	} else {
+		link = feeds.Link{Href: ""}
+	}
 	return &feeds.Item{
 		Title:       msg.Topic,
 		Description: msg.Payload,
-		Link:        &feeds.Link{Href: ""},
+		Link:        &link,
 		Created:     msg.Timestamp,
 		Id:          fmt.Sprintf("%d", msg.ID),
 	}
