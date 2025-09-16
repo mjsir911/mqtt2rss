@@ -6,6 +6,7 @@ import (
 	"time"
 	"net"
 	"os"
+	"slices"
 
 	"github.com/spf13/pflag"
 
@@ -75,33 +76,31 @@ func main() {
 		canonicalUrl, _ = addressToURL(addr)
 	}
 
-	topicChans := setupMQTT(mqttUrl, topics)
+	topicChan := setupMQTT(mqttUrl, topics)
 
 	q := initDb("messages.db")
 
 	ctx := context.Background()
 
-	for topic, ch := range topicChans {
-		go func(topic string, ch chan mqtt.Message) {
-			for msg := range ch {
-				err := q.SaveMessage(ctx, db.SaveMessageParams{
-					Topic:     topic,
-					Payload:   string(msg.Payload()), // assume they're not files for now
-					Timestamp: time.Now(),
-				})
-				if err != nil {
-					log.Printf("error saving to db: %v", err)
-				}
+	go func() {
+		for msg := range topicChan {
+			err := q.SaveMessage(ctx, db.SaveMessageParams{
+				Topic:     msg.Topic(),
+				Payload:   string(msg.Payload()), // assume they're not files for now
+				Timestamp: time.Now(),
+			})
+			if err != nil {
+				log.Printf("error saving to db: %v", err)
 			}
-		}(topic, ch)
-	}
+		}
+	}()
 
 	r := mux.NewRouter()
 
 	r.HandleFunc("/{topic:.*}.rss", func(w http.ResponseWriter, r *http.Request) {
 		topic := mux.Vars(r)["topic"]
 
-		if _, ok := topicChans[topic]; !ok {
+		if !slices.Contains(topics, topic) {
 			http.NotFound(w, r)
 			return
 		}
@@ -164,8 +163,8 @@ func generateFeed(topic string, canonicalUrl string, items []*feeds.Item) (strin
 
 // mqtt stuff
 
-func setupMQTT(mqttUrl string, topics []string) map[string]chan mqtt.Message {
-	chans := make(map[string]chan mqtt.Message, len(topics))
+func setupMQTT(mqttUrl string, topics []string) chan mqtt.Message {
+	ch := make(chan mqtt.Message, 100)
 
 	opts := mqtt.NewClientOptions().
 		AddBroker(mqttUrl).
@@ -179,18 +178,12 @@ func setupMQTT(mqttUrl string, topics []string) map[string]chan mqtt.Message {
 	}
 
 	for _, topic := range topics {
-		ch := make(chan mqtt.Message, 100) // Buffered channel
-		chans[topic] = ch
-
-		// Capture loop variable properly
-		t := topic
-
-		if token := client.Subscribe(t, 0, func(_ mqtt.Client, msg mqtt.Message) { ch <- msg }); token.Wait() && token.Error() != nil {
-			log.Printf("Failed to subscribe to %s: %v", t, token.Error())
+		if token := client.Subscribe(topic, 0, func(_ mqtt.Client, msg mqtt.Message) { ch <- msg }); token.Wait() && token.Error() != nil {
+			log.Printf("Failed to subscribe to %s: %v", topic, token.Error())
 		}
 	}
 
-	return chans
+	return ch
 }
 
 // db stuff
